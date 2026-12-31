@@ -1,0 +1,11 @@
+QUẢN LÝ CHI TIÊU VÀ CÔNG NỢ — BẢN WINDOWS v3.1 (ĐÃ SỬA LỖI MỞ APP)
+==================================================================
+
+CÁCH 1 (Khuyên dùng):
+- Giải nén toàn bộ file ZIP.
+- Chạy file: QuanLyChiTieuCongNo_Setup.exe
+  (Nếu Windows SmartScreen hiện cảnh báo xanh, bấm "More info" -> "Run anyway").
+- Bộ cài tiếng Việt tự động tạo shortcut "Quản Lý Chi Tiêu và Công Nợ" trên Desktop.
+
+CÁCH 2 (Chạy ngay không cần cài đặt):
+- Nhấp đúp trực tiếp vào file: QuanLyChiTieuCongNo.html (hoặc Mo_Ung_Dung.bat).
