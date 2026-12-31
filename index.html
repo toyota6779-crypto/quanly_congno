@@ -46,7 +46,9 @@
     }
     html { font-size: 100%; transition: font-size 0.15s ease; }
     @media print {
-      html { font-size: 100% !important; }
+      html { font-size: 100% !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      @page { size: A4 portrait; margin: 10mm; }
+      .overflow-x-auto, .overflow-y-auto, .overflow-hidden { overflow: visible !important; }
       #modal-dashboard:not(.hidden) { position: static !important; background: none !important; padding: 0 !important; display: block !important; }
       #modal-dashboard:not(.hidden) > div { max-height: none !important; max-width: none !important; box-shadow: none !important; border: none !important; }
       .no-print { display: none !important; }
@@ -736,7 +738,7 @@
   </main>
 
   <!-- MODAL: Add/Edit Partner (Company or Individual) -->
-  <div id="modal-partner" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="modal-partner" class="hidden fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
       <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
         <h3 id="modal-partner-title" class="text-sm font-bold text-slate-900">Thêm đối tượng</h3>
@@ -784,13 +786,18 @@
       </div>
       <form id="form-tx" class="p-5 space-y-3.5">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Đối tượng *</label>
-            <select id="tx-partner" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"></select>
+          <div class="min-w-0">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label for="tx-partner" class="text-xs font-semibold text-slate-700">Đối tượng *</label>
+              <button type="button" id="btn-tx-add-individual" class="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold inline-flex items-center gap-0.5 transition">
+                + Thêm cá nhân
+              </button>
+            </div>
+            <select id="tx-partner" required class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"></select>
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Ngày giao dịch *</label>
-            <input id="tx-date" type="date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          <div class="min-w-0">
+            <label for="tx-date" class="block text-xs font-semibold text-slate-700 mb-1">Ngày giao dịch *</label>
+            <input id="tx-date" type="date" required class="w-full min-w-0 max-w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -838,7 +845,12 @@
           <h3 id="detail-title" class="text-sm font-bold text-slate-900">Chi tiết công nợ</h3>
           <p id="detail-sub" class="text-[11px] text-slate-500"></p>
         </div>
-        <button data-close="modal-detail" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btn-print-detail" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i> In A4
+          </button>
+          <button data-close="modal-detail" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
       </div>
       <div class="p-5 overflow-y-auto space-y-4">
         <div class="grid grid-cols-3 gap-3 text-center">
@@ -2624,6 +2636,7 @@ Trả về DUY NHẤT JSON thuần (không markdown, không giải thích) theo 
     function openDetailModal(partnerId) {
       const p = state.partners.find(x => x.id === partnerId);
       if (!p) return;
+      currentDetailPartnerId = partnerId;
       const st = computePartnerStats(p.id);
       document.getElementById('detail-title').textContent = p.name;
       document.getElementById('detail-sub').textContent = `${p.type === 'company' ? 'Công ty' : 'Cá nhân'} • ${p.code || ''} • ${p.bank || ''}`;
@@ -2648,6 +2661,180 @@ Trả về DUY NHẤT JSON thuần (không markdown, không giải thích) theo 
         }).join('');
       }
       document.getElementById('modal-detail').classList.remove('hidden');
+    }
+
+    let currentDetailPartnerId = null;
+
+    function openPrintWindow(title, bodyHtml) {
+      const pf = getProfile();
+      const nowStr = new Date().toLocaleString('vi-VN');
+      const ownerLine = [pf.pName, pf.pPhone ? 'SĐT: ' + pf.pPhone : '', pf.cName, pf.cTax ? 'MST: ' + pf.cTax : ''].filter(Boolean).join(' • ');
+      const docHtml = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${esc(title)}</title>
+<style>
+  @page { size: A4 portrait; margin: 12mm; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; margin: 0; padding: 14px; font-size: 12px; background: #fff; }
+  .hdr { border-bottom: 2px solid #1e293b; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+  .hdr h1 { margin: 0; font-size: 16px; color: #0f172a; }
+  .hdr .sub { font-size: 11px; color: #475569; margin-top: 2px; }
+  .meta { text-align: right; font-size: 10px; color: #64748b; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .kpi { border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; }
+  .kpi .lbl { font-size: 9px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+  .kpi .val { font-size: 13px; font-weight: 800; margin-top: 3px; }
+  .green { color: #047857; } .red { color: #be123c; } .indigo { color: #4338ca; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }
+  th, td { border: 1px solid #cbd5e1; padding: 6px 7px; text-align: left; vertical-align: top; }
+  th { background: #f1f5f9; font-size: 10px; text-transform: uppercase; color: #334155; }
+  .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .ctr { text-align: center; }
+  .foot { margin-top: 18px; display: flex; justify-content: space-between; font-size: 11px; color: #334155; }
+  .sig { text-align: center; width: 42%; }
+  .sig b { display: block; margin-bottom: 42px; }
+  .print-bar { margin-bottom: 12px; display: flex; gap: 8px; justify-content: flex-end; }
+  .print-bar button { padding: 8px 14px; border: 0; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer; }
+  .btn-p { background: #4f46e5; color: #fff; }
+  .btn-c { background: #e2e8f0; color: #0f172a; }
+  @media print { .print-bar { display: none !important; } body { padding: 0; } }
+</style>
+</head>
+<body>
+  <div class="print-bar">
+    <button class="btn-p" onclick="window.print()">In / Lưu PDF</button>
+    <button class="btn-c" onclick="window.close()">Đóng</button>
+  </div>
+  <div class="hdr">
+    <div>
+      <h1>${esc(title)}</h1>
+      <div class="sub">${esc(ownerLine || 'Quản Lý Chi Tiêu và Công Nợ')}</div>
+    </div>
+    <div class="meta">In lúc: ${esc(nowStr)}</div>
+  </div>
+  ${bodyHtml}
+  <div class="foot">
+    <div class="sig"><b>Người lập biểu</b><span>${esc(pf.pName || '')}</span></div>
+    <div class="sig"><b>Xác nhận đối soát</b><span>&nbsp;</span></div>
+  </div>
+</body>
+</html>`;
+
+      // Try popup window first (best on iOS Safari AirPrint & Android Chrome); fallback to hidden iframe if blocked
+      let opened = false;
+      try {
+        const w = window.open('', '_blank', 'width=900,height=700');
+        if (w) {
+          w.document.open();
+          w.document.write(docHtml);
+          w.document.close();
+          w.focus();
+          setTimeout(() => { try { w.print(); } catch (e) {} }, 250);
+          opened = true;
+        }
+      } catch (e) {}
+
+      if (!opened) {
+        let iframe = document.getElementById('mobile-print-frame');
+        if (iframe) iframe.remove();
+        iframe = document.createElement('iframe');
+        iframe.id = 'mobile-print-frame';
+        iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+        document.body.appendChild(iframe);
+        const doc = iframe.contentWindow.document;
+        doc.open();
+        doc.write(docHtml);
+        doc.close();
+        setTimeout(() => {
+          try { iframe.contentWindow.focus(); iframe.contentWindow.print(); }
+          catch (e) { window.print(); }
+        }, 250);
+      }
+    }
+
+    function printDashboardReport() {
+      let totalRec = 0, totalPay = 0;
+      const rows = state.partners.map((p, i) => {
+        const st = computePartnerStats(p.id);
+        if (st.balance >= 0) totalRec += st.balance; else totalPay += Math.abs(st.balance);
+        const cls = st.balance > 0 ? 'green' : st.balance < 0 ? 'red' : '';
+        return `<tr>
+          <td class="ctr">${i + 1}</td>
+          <td>${esc(p.name)}<br><small style="color:#64748b">${p.type === 'company' ? 'Công ty' : 'Cá nhân'} • ${esc(p.code || '')}</small></td>
+          <td class="num">${fmtVND(st.opening)}</td>
+          <td class="num">${fmtVND(st.inc)}</td>
+          <td class="num">${fmtVND(st.dec)}</td>
+          <td class="num ${cls}">${fmtVND(Math.abs(st.balance))} ${st.balance > 0 ? '(Thu)' : st.balance < 0 ? '(Trả)' : ''}</td>
+        </tr>`;
+      }).join('');
+      const net = totalRec - totalPay;
+      const body = `
+        <div class="kpis">
+          <div class="kpi"><div class="lbl">Tổng Phải Thu</div><div class="val green">${fmtVND(totalRec)}</div></div>
+          <div class="kpi"><div class="lbl">Tổng Phải Trả</div><div class="val red">${fmtVND(totalPay)}</div></div>
+          <div class="kpi"><div class="lbl">Vị Thế Ròng</div><div class="val indigo">${net > 0 ? '+' : ''}${fmtVND(net)}</div></div>
+          <div class="kpi"><div class="lbl">Số Chứng Từ</div><div class="val">${state.txs.length}</div></div>
+        </div>
+        <table>
+          <thead><tr><th class="ctr">STT</th><th>Đối tượng</th><th class="num">Đầu kỳ</th><th class="num">Tăng</th><th class="num">Giảm</th><th class="num">Dư cuối kỳ</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="6" class="ctr">Chưa có dữ liệu</td></tr>'}</tbody>
+        </table>`;
+      openPrintWindow('BÁO CÁO TỔNG HỢP CÔNG NỢ', body);
+    }
+
+    function printLedgerReport() {
+      const sorted = [...state.txs].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      let sum = 0;
+      const rows = sorted.map((t, i) => {
+        const p = state.partners.find(x => x.id === t.partnerId);
+        sum += Number(t.amount) || 0;
+        return `<tr>
+          <td class="ctr">${i + 1}</td>
+          <td style="white-space:nowrap">${esc(t.date)}</td>
+          <td>${esc(t.ref || '—')}<br><small style="color:#64748b">${esc(getBankName(t.bankCode))}</small></td>
+          <td>${esc(p ? p.name : '—')}</td>
+          <td>${esc(t.note || '')}</td>
+          <td class="num">${fmtVND(t.amount)}</td>
+        </tr>`;
+      }).join('');
+      const body = `
+        <table>
+          <thead><tr><th class="ctr">#</th><th>Ngày</th><th>Mã GD / NH</th><th>Đối tượng</th><th>Nội dung</th><th class="num">Số tiền</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="6" class="ctr">Chưa có chứng từ</td></tr>'}</tbody>
+          <tfoot><tr><th colspan="5" class="num">Tổng phát sinh (${sorted.length} chứng từ):</th><th class="num">${fmtVND(sum)}</th></tr></tfoot>
+        </table>`;
+      openPrintWindow('SỔ CHỨNG TỪ & GIAO DỊCH CÔNG NỢ', body);
+    }
+
+    function printPartnerDetailReport(partnerId) {
+      const p = state.partners.find(x => x.id === partnerId);
+      if (!p) return;
+      const st = computePartnerStats(p.id);
+      const txs = state.txs.filter(t => t.partnerId === p.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const rows = txs.map((t, i) => {
+        const im = impactMeta(t.impact);
+        return `<tr>
+          <td class="ctr">${i + 1}</td>
+          <td style="white-space:nowrap">${esc(t.date)}</td>
+          <td>${esc(t.ref || '—')} (${esc(getBankName(t.bankCode))})</td>
+          <td>${esc(t.note || '')}</td>
+          <td class="num">${im.sign}${fmtVND(t.amount)}</td>
+        </tr>`;
+      }).join('');
+      const body = `
+        <p style="margin:0 0 8px 0"><strong>Đối tượng:</strong> ${esc(p.name)} (${p.type === 'company' ? 'Công ty' : 'Cá nhân'}) • ${esc(p.code || '')} • ${esc(p.bank || '')}</p>
+        <div class="kpis" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="kpi"><div class="lbl">Số dư đầu kỳ</div><div class="val">${fmtVND(st.opening)}</div></div>
+          <div class="kpi"><div class="lbl">Phát sinh Tăng</div><div class="val green">${fmtVND(st.inc)}</div></div>
+          <div class="kpi"><div class="lbl">Dư cuối kỳ</div><div class="val ${st.balance >= 0 ? 'green' : 'red'}">${fmtVND(st.balance)}</div></div>
+        </div>
+        <table>
+          <thead><tr><th class="ctr">#</th><th>Ngày</th><th>Mã GD / Ngân hàng</th><th>Nội dung</th><th class="num">Số tiền</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="5" class="ctr">Chưa có giao dịch phát sinh</td></tr>'}</tbody>
+        </table>`;
+      openPrintWindow(`SỔ CHI TIẾT CÔNG NỢ - ${p.name}`, body);
     }
 
     function exportCSV() {
@@ -2791,7 +2978,7 @@ Trả về DUY NHẤT JSON thuần (không markdown, không giải thích) theo 
       });
       // Standalone Dashboard Modal controls
       document.getElementById('btn-close-dashboard').addEventListener('click', closeDashboardModal);
-      document.getElementById('btn-print-dashboard').addEventListener('click', () => window.print());
+      document.getElementById('btn-print-dashboard').addEventListener('click', printDashboardReport);
       document.getElementById('btn-export-dashboard-csv').addEventListener('click', exportCSV);
       document.getElementById('modal-dashboard').addEventListener('click', e => {
         if (e.target.id === 'modal-dashboard') closeDashboardModal();
@@ -2827,6 +3014,13 @@ Trả về DUY NHẤT JSON thuần (không markdown, không giải thích) theo 
       // Add partner buttons
       document.getElementById('btn-add-company').addEventListener('click', () => openPartnerModal('company'));
       document.getElementById('btn-add-individual').addEventListener('click', () => openPartnerModal('individual'));
+      document.getElementById('btn-print-detail').addEventListener('click', () => {
+        if (currentDetailPartnerId) printPartnerDetailReport(currentDetailPartnerId);
+      });
+      document.getElementById('btn-tx-add-individual').addEventListener('click', () => {
+        window.__selectNewPartnerInTx = true;
+        openPartnerModal('individual');
+      });
       document.getElementById('search-individuals').addEventListener('input', e => {
         renderPartnerCards('individual', 'individuals-grid', e.target.value);
         if (window.lucide) lucide.createIcons();
@@ -2857,6 +3051,11 @@ Trả về DUY NHẤT JSON thuần (không markdown, không giải thích) theo 
         saveState();
         document.getElementById('modal-partner').classList.add('hidden');
         renderAll();
+        if (window.__selectNewPartnerInTx) {
+          window.__selectNewPartnerInTx = false;
+          const txSel = document.getElementById('tx-partner');
+          if (txSel) txSel.value = payload.id;
+        }
       });
 
       // Manual Tx Modal
@@ -3242,7 +3441,7 @@ Trả về DUY NHẤT JSON thuần (không markdown, không giải thích) theo 
         document.getElementById(id).addEventListener('input', renderLedger);
         document.getElementById(id).addEventListener('change', renderLedger);
       });
-      document.getElementById('btn-print-ledger').addEventListener('click', () => window.print());
+      document.getElementById('btn-print-ledger').addEventListener('click', printLedgerReport);
 
       // Exports & Backups
       document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
